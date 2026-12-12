@@ -1,0 +1,6 @@
+{
+  "name": "KINETIC 12 — 3D Interactive Sports Quiz",
+  "description": "A 12-stage 3D interactive sports arcade quiz where every question is answered through a unique real-time 3D sports challenge.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

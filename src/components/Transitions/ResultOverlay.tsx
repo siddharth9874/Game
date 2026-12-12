@@ -1,0 +1,224 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowDown, ArrowRight, CheckCircle2, Home, Play, RotateCcw, Sparkles, TrendingUp } from 'lucide-react';
+import { AnswerQuality, GameSnapshot, QuizQuestion, StageConfig } from '../../game/GameState';
+
+interface ResultOverlayProps {
+  snapshot: GameSnapshot;
+  question: QuizQuestion;
+  stageConfig: StageConfig;
+  isFinalStage: boolean;
+  onNextStage: () => void;
+}
+
+const TIER_STYLES: Record<
+  AnswerQuality,
+  {
+    strip: string;
+    badgeBg: string;
+    badgeText: string;
+    headline: string;
+    iconColor: string;
+  }
+> = {
+  best: {
+    strip: 'bg-[#109E5B]',
+    badgeBg: 'bg-[#109E5B]',
+    badgeText: 'text-[#F5F3EE]',
+    headline: 'BULLSEYE · BEST CORRECT',
+    iconColor: 'text-[#109E5B]',
+  },
+  mid: {
+    strip: 'bg-[#146EF5]',
+    badgeBg: 'bg-[#146EF5]',
+    badgeText: 'text-[#F5F3EE]',
+    headline: 'STRONG PLAY · MID CORRECT',
+    iconColor: 'text-[#146EF5]',
+  },
+  avg: {
+    strip: 'bg-[#E8A812]',
+    badgeBg: 'bg-[#E8A812]',
+    badgeText: 'text-[#111111]',
+    headline: 'SOLID START · MID-AVG CORRECT',
+    iconColor: 'text-[#E8A812]',
+  },
+};
+
+export function ResultOverlay({
+  snapshot,
+  question,
+  stageConfig,
+  isFinalStage,
+  onNextStage,
+}: ResultOverlayProps) {
+  const attempt = snapshot.lastAttempt;
+  const visible = snapshot.phase === 'RESULT' && attempt !== null;
+  const bestOpt = question.options[question.correctIndex];
+  const selectedOpt = attempt ? question.options[attempt.selectedIndex] : null;
+  const tier = attempt ? TIER_STYLES[attempt.quality] : TIER_STYLES.best;
+
+  return (
+    <AnimatePresence>
+      {visible && attempt && selectedOpt && (
+        <motion.div
+          key={`result-${attempt.questionId}`}
+          initial={{ y: 28, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: 20, opacity: 0 }}
+          transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-30 w-[min(740px,93vw)] pointer-events-auto"
+        >
+          <div className="rounded-2xl bg-[#F5F3EE] text-[#111111] border-2 border-[#111111] overflow-hidden shadow-[0_20px_54px_rgba(0,0,0,0.62)]">
+            {/* Vivid Jammie 3-tier top color strip */}
+            <div className={`h-2 w-full ${tier.strip}`} aria-hidden="true" />
+
+            <div className="px-4 py-3.5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {attempt.quality === 'best' ? (
+                    <Sparkles className={`w-5 h-5 ${tier.iconColor} shrink-0`} aria-hidden="true" />
+                  ) : attempt.quality === 'mid' ? (
+                    <TrendingUp className={`w-5 h-5 ${tier.iconColor} shrink-0`} aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className={`w-5 h-5 ${tier.iconColor} shrink-0`} aria-hidden="true" />
+                  )}
+                  <h3 className="font-display text-xl sm:text-2xl md:text-3xl font-black tracking-wide text-[#111111] leading-none">
+                    {tier.headline}
+                  </h3>
+                  <span
+                    className={`font-mono-tabular text-xs font-extrabold px-2.5 py-0.5 rounded-full ${tier.badgeBg} ${tier.badgeText}`}
+                  >
+                    +{attempt.pointsEarned} pts
+                  </span>
+                </div>
+
+                <p className="text-xs sm:text-sm text-[#111111]/85 font-medium leading-relaxed max-w-xl">
+                  {selectedOpt.feedback}
+                </p>
+
+                {attempt.quality !== 'best' && (
+                  <p className="text-xs font-extrabold text-[#109E5B]">
+                    Best Correct (+100 pts): {bestOpt.letter}. {bestOpt.label}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col items-stretch sm:items-end gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onNextStage}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-2.5 sm:py-3 rounded-full bg-[#DF1F14] hover:bg-[#C41910] text-[#F5F3EE] font-extrabold text-sm transition-colors cursor-pointer whitespace-nowrap shadow-[0_8px_22px_rgba(223,31,20,0.34)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+                >
+                  <span>{isFinalStage ? 'View Championship Results' : `Scroll to Stage ${stageConfig.stageNumber + 1}`}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+                {!isFinalStage && (
+                  <span className="inline-flex items-center justify-center sm:justify-end gap-1 text-[11px] font-bold text-[#111111]/60">
+                    <ArrowDown className="w-3 h-3 text-[#DF1F14]" aria-hidden="true" />
+                    <span>scroll down or click next</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface StageTransitionWipeProps {
+  active: boolean;
+  nextStageConfig: StageConfig | null;
+}
+
+/**
+ * Non-blocking top-center Warm Cream banner shown while the continuous 3D Jammie path
+ * physically scrolls forward underneath the mascot — zero fullscreen occlusion!
+ */
+export function StageTransitionWipe({ active, nextStageConfig }: StageTransitionWipeProps) {
+  return (
+    <AnimatePresence>
+      {active && nextStageConfig && (
+        <motion.div
+          initial={{ y: -18, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: -12, opacity: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="fixed top-[4.8rem] left-1/2 -translate-x-1/2 z-30 pointer-events-none"
+        >
+          <div className="inline-flex items-center gap-2.5 rounded-full bg-[#F5F3EE] text-[#111111] border-2 border-[#111111] px-5 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.5)]">
+            <span
+              className="w-2.5 h-2.5 rounded-full shrink-0"
+              style={{ backgroundColor: nextStageConfig.palette.primary }}
+              aria-hidden="true"
+            />
+            <span className="font-mono-tabular text-xs font-extrabold lowercase tracking-wide whitespace-nowrap">
+              scrolling to stage {String(nextStageConfig.stageNumber).padStart(2, '0')} · {nextStageConfig.runwayWord}
+            </span>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+interface PauseModalProps {
+  open: boolean;
+  stageConfig: StageConfig;
+  onResume: () => void;
+  onRestart: () => void;
+  onExit: () => void;
+}
+
+export function PauseModal({ open, stageConfig, onResume, onRestart, onExit }: PauseModalProps) {
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 pointer-events-auto"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-[#F5F3EE] text-[#111111] border-2 border-[#111111] p-6 text-center shadow-[0_24px_64px_rgba(0,0,0,0.7)]">
+            <p className="text-xs font-extrabold lowercase text-[#DF1F14]">
+              stage {String(stageConfig.stageNumber).padStart(2, '0')} · {stageConfig.title.toLowerCase()}
+            </p>
+            <h2 className="font-display text-4xl font-black text-[#111111] mt-1">GAME PAUSED</h2>
+            <p className="text-sm text-[#111111]/70 font-medium mt-2">
+              Catch your breath before your next shot.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={onResume}
+                className="w-full py-3 px-4 rounded-full bg-[#DF1F14] text-[#F5F3EE] font-extrabold text-sm hover:bg-[#C41910] inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Play className="w-4 h-4" aria-hidden="true" />
+                <span>Resume Arena</span>
+              </button>
+              <button
+                type="button"
+                onClick={onRestart}
+                className="w-full py-3 px-4 rounded-full bg-[#111111] text-[#F5F3EE] font-bold text-sm hover:bg-[#27272A] inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                <span>Restart from Stage 1</span>
+              </button>
+              <button
+                type="button"
+                onClick={onExit}
+                className="w-full py-3 px-4 rounded-full border-2 border-[#111111]/20 text-[#111111] font-bold text-sm hover:bg-[#111111]/6 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Home className="w-4 h-4" aria-hidden="true" />
+                <span>Return to Title</span>
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
