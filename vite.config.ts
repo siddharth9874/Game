@@ -4,9 +4,9 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(({command}) => {
+export default defineConfig(({mode}) => {
   return {
-    base: command === 'build' ? '/Game/' : '/',
+    base: mode === 'production' ? '/Game/' : '/',
     plugins: [
       react(),
       tailwindcss(),
