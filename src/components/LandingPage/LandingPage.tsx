@@ -1,32 +1,39 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowDown, ArrowRight, Palette, Sparkles, Trophy, X } from 'lucide-react';
+import { ArrowDown, ArrowRight, Crown, Palette, Sparkles, X } from 'lucide-react';
 import {
   JAMMIE_EXPRESSIONS,
   JAMMIE_FLAVORS,
   JAMMIE_HEADGEARS,
   JammieCustomization,
 } from '../../game/JammieCharacterConfig';
+import { QuizCategory } from '../../game/GameState';
 import { JammieAvatarSvg } from '../JammieCrew/JammieAvatarSvg';
 
 interface LandingPageProps {
-  highScore: number;
   introScrollProgress: number;
   groovePlaying: boolean;
   characterConfig: JammieCustomization;
+  selectedCategory: QuizCategory;
   onUpdateCharacter: (next: JammieCustomization) => void;
+  onCategoryChange: (category: QuizCategory) => void;
   onToggleGroove: () => void;
   onStart: () => void;
+  showFoundersClub: boolean;
+  onOpenFoundersClub: () => void;
 }
 
 export function LandingPage({
-  highScore,
   introScrollProgress,
   groovePlaying,
   characterConfig,
+  selectedCategory,
   onUpdateCharacter,
+  onCategoryChange,
   onToggleGroove,
   onStart,
+  showFoundersClub,
+  onOpenFoundersClub,
 }: LandingPageProps) {
   const [customizerOpen, setCustomizerOpen] = useState(false);
 
@@ -93,6 +100,17 @@ export function LandingPage({
             ))}
           </button>
 
+          {showFoundersClub && (
+            <button
+              type="button"
+              onClick={onOpenFoundersClub}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-black text-[#111111] bg-[#FFD479]/55 hover:bg-[#FFD479] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Crown className="w-3.5 h-3.5 text-[#DF1F14]" aria-hidden="true" />
+              <span>Founders Club</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setCustomizerOpen((v) => !v)}
@@ -101,13 +119,6 @@ export function LandingPage({
             <Palette className="w-3.5 h-3.5 text-[#DF1F14]" aria-hidden="true" />
             <span>{customizerOpen ? 'Hide Studio' : 'Customize Jammie'}</span>
           </button>
-
-          {highScore > 0 && (
-            <span className="hidden md:inline-flex items-center gap-1 text-xs font-mono-tabular font-bold text-[#111111]/65 whitespace-nowrap">
-              <Trophy className="w-3.5 h-3.5 text-[#E8A812]" aria-hidden="true" />
-              {highScore}
-            </span>
-          )}
 
           <button
             type="button"
@@ -119,9 +130,9 @@ export function LandingPage({
         </div>
       </header>
 
-      {/* Center Hero Typography — sits cleanly above the 3D Jammie mascot (giant wordmark renders BEHIND mascot in 3D space!) */}
+      {/* Center Hero Typography — compact at top so 3D wordmark + Jammie mascot sit cleanly in the middle */}
       <main
-        className="relative z-10 flex-1 flex flex-col items-center justify-start pt-1.5 sm:pt-4 px-4 sm:px-6 text-center pointer-events-none origin-bottom will-change-transform"
+        className="relative z-10 flex-1 flex flex-col items-center justify-start pt-1 sm:pt-2 px-4 sm:px-6 text-center pointer-events-none origin-bottom will-change-transform"
         style={{
           transform: `perspective(1100px) rotateX(${heroTiltDeg}deg) translateY(${heroTranslateY}px) scale(${heroScale})`,
           opacity: heroOpacity,
@@ -133,19 +144,37 @@ export function LandingPage({
           initial={{ y: 14, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="text-lg sm:text-3xl md:text-4xl font-extrabold tracking-tight text-[#F5F3EE] max-w-2xl text-balance"
+          className="text-base sm:text-2xl md:text-3xl font-extrabold tracking-tight text-[#F5F3EE] max-w-2xl text-balance"
         >
           what if growth marketing was a 3D sport?
         </motion.p>
 
-        <motion.p
-          initial={{ y: 10, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.08, duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-1 text-xs sm:text-sm font-semibold text-[#111111]/80 max-w-lg"
-        >
-          12 founder &amp; marketing challenges. 12 sports. customize your jammie and play.
-        </motion.p>
+        <div className="pointer-events-auto mt-2 flex flex-wrap justify-center gap-2">
+          {([
+            { id: 'founder', label: 'Founder' },
+            { id: 'marketing', label: 'Marketing' },
+          ] as const).map((category) => {
+            const selected = selectedCategory === category.id;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => onCategoryChange(category.id)}
+                aria-pressed={selected}
+                className={`rounded-full border-2 px-4 py-1 sm:px-5 sm:py-1.5 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+                  selected
+                    ? 'border-[#F5F3EE] bg-[#F5F3EE] text-[#111111]'
+                    : 'border-[#F5F3EE]/45 bg-black/25 text-[#F5F3EE] hover:bg-[#F5F3EE]/15'
+                }`}
+              >
+                {category.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1.5 text-[11px] font-semibold text-[#F5F3EE]/80">
+          12 challenges · 4 rounds of 3 · randomized each play
+        </p>
       </main>
 
       {/* Live Jammie Character Customizer Panel */}

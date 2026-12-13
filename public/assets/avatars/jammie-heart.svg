@@ -1,0 +1,16 @@
+<svg width="200" height="220" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220">
+  <!-- Lid -->
+  <rect x="42" y="42" width="116" height="54" rx="22" fill="#FFE0B2" stroke="#1E1B18" stroke-width="7"/>
+  <!-- Heart Eyes -->
+  <path d="M78 78 C66 70, 62 58, 71 54 C76 52, 78 58, 78 58 C78 58, 80 52, 85 54 C94 58, 90 70, 78 78 Z" fill="#DF2935" stroke="#1E1B18" stroke-width="4"/>
+  <path d="M122 78 C110 70, 106 58, 115 54 C120 52, 122 58, 122 58 C122 58, 124 52, 129 54 C138 58, 134 70, 122 78 Z" fill="#DF2935" stroke="#1E1B18" stroke-width="4"/>
+  <!-- Rim -->
+  <rect x="48" y="104" width="104" height="16" rx="8" fill="#FFF8EA" stroke="#1E1B18" stroke-width="6"/>
+  <!-- Jar body -->
+  <rect x="40" y="118" width="120" height="84" rx="28" fill="#DF2935" stroke="#1E1B18" stroke-width="7"/>
+  <rect x="48" y="128" width="104" height="64" rx="22" fill="#FF6B6B" opacity="0.45"/>
+  <!-- Drip -->
+  <path d="M62 104 L62 138 C62 144, 74 144, 74 138 L74 104 Z" fill="#DF2935" stroke="#1E1B18" stroke-width="5"/>
+  <!-- Smile -->
+  <path d="M70 154 Q100 188 130 154 Z" fill="#FFFFFF" stroke="#1E1B18" stroke-width="6" stroke-linejoin="round"/>
+</svg>

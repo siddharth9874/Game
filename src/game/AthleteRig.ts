@@ -6,6 +6,7 @@ import {
   JammieExpressionId,
   JammieHeadgearId,
 } from './JammieCharacterConfig';
+import { CuisineThemeId, SuperheroThemeId } from './PersonalizationConfig';
 import { createContactShadowTexture } from './ProceduralTextures';
 
 export type AthletePose =
@@ -177,6 +178,25 @@ function createJammieJarMouthTexture(
   return tex;
 }
 
+export type RoundOutfitId =
+  | 'sport-cricket'
+  | 'sport-cricket-dhoni'
+  | 'sport-cricket-virat'
+  | 'sport-cricket-rohit'
+  | 'sport-football'
+  | 'sport-football-ronaldo'
+  | 'sport-football-messi'
+  | 'sport-football-neymar'
+  | 'dest-hills'
+  | 'dest-city'
+  | 'dest-village'
+  | 'dest-beaches'
+  | 'food-indian'
+  | 'food-chinese'
+  | 'food-italian';
+
+export type RoundVehicleId = 'ice-skates' | 'bulletkart' | 'car' | 'cycle';
+
 /**
  * Authentic 3D Jammie Jar Mascot!
  * - Floating ribbed cream screw-cap hovering just slightly above the open jar rim
@@ -207,6 +227,20 @@ export class AthleteRig {
   private shadowTex: THREE.CanvasTexture;
 
   private headgearGroup = new THREE.Group();
+  private outfitGroup = new THREE.Group();
+  private outfitLeftSleeve = new THREE.Group();
+  private outfitRightSleeve = new THREE.Group();
+  private vehicleGroup = new THREE.Group();
+  private jammieMeshes: THREE.Object3D[] = [];
+  private mouthMeshes: THREE.Object3D[] = [];
+  private superheroGroup = new THREE.Group();
+  private superheroRightHand = new THREE.Group();
+  private superheroLeftHand = new THREE.Group();
+  private foodHandGroup = new THREE.Group();
+  private activeOutfit: RoundOutfitId | null = null;
+  private activeVehicle: RoundVehicleId | null = null;
+  private activeFood: CuisineThemeId | null = null;
+  private activeSuperhero: SuperheroThemeId | null = null;
   private rotatingEyeballs: THREE.Group[] = [];
   private eyeSocketGroups: THREE.Group[] = [];
   private shadesGroups: THREE.Group[] = [];
@@ -290,6 +324,7 @@ export class AthleteRig {
     // Body pivot at bottom of jar
     this.bodyPivot.position.y = 0.64;
     this.root.add(this.bodyPivot);
+    this.root.add(this.vehicleGroup);
 
     // Torso = Chunky Glossy Open Jam Jar!
     this.torso.position.y = 0.05;
@@ -357,11 +392,31 @@ export class AthleteRig {
     rearMouth.rotation.y = 0;
     this.torso.add(rearMouth);
 
+    this.mouthMeshes.push(frontMouth, rearMouth);
+    this.jammieMeshes.push(
+      jarMesh,
+      jarOutline,
+      jarRimRing,
+      jarRimInk,
+      jamPool,
+      dripStem,
+      dripOutline,
+      frontMouth,
+      rearMouth,
+    );
+
     // FLOATING SCREW-CAP LID WITH RAZOR-SHARP 3D ROTATING EYES ON THE CAP!
     this.head.position.set(0, 1.45, 0);
     this.torso.add(this.head);
     this.head.add(this.headgearGroup);
     this.rebuildHeadgear(this.config.headgear, this.config.expression);
+    this.torso.add(this.outfitGroup);
+    this.leftArm.add(this.outfitLeftSleeve);
+    this.rightArm.add(this.outfitRightSleeve);
+    this.torso.add(this.superheroGroup);
+    this.rightHandMount.add(this.superheroRightHand);
+    this.rightHandMount.add(this.foodHandGroup);
+    this.leftHandMount.add(this.superheroLeftHand);
 
     // Chunky Cartoon Arms with Big Cream Arcade Gloves (clean outward shoulder clearance so hands hang 100% free!)
     this.leftArm.position.set(-0.76, 0.72, 0);
@@ -743,6 +798,9 @@ export class AthleteRig {
     while (this.leftHandMount.children.length > 0) {
       this.leftHandMount.remove(this.leftHandMount.children[0]);
     }
+    this.rightHandMount.add(this.superheroRightHand);
+    this.rightHandMount.add(this.foodHandGroup);
+    this.leftHandMount.add(this.superheroLeftHand);
   }
 
   public update(dt: number, elapsed: number): void {
@@ -1001,6 +1059,732 @@ export class AthleteRig {
     this.rightArm.position.z = damp(this.rightArm.position.z, rArmPosZ);
     this.leftLeg.rotation.x = damp(this.leftLeg.rotation.x, lLegX);
     this.rightLeg.rotation.x = damp(this.rightLeg.rotation.x, rLegX);
+  }
+
+  public setRoundOutfit(outfit: RoundOutfitId | null): void {
+    if (this.activeOutfit === outfit) return;
+    this.activeOutfit = outfit;
+
+    const clearOutfitGroup = (group: THREE.Group) => {
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+        child.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            mesh.geometry.dispose();
+            if (Array.isArray(mesh.material)) {
+              mesh.material.forEach((m) => {
+                (m as THREE.MeshStandardMaterial).map?.dispose();
+                m.dispose();
+              });
+            } else {
+              (mesh.material as THREE.MeshStandardMaterial).map?.dispose();
+              mesh.material.dispose();
+            }
+          }
+        });
+      }
+    };
+    clearOutfitGroup(this.outfitGroup);
+    clearOutfitGroup(this.outfitLeftSleeve);
+    clearOutfitGroup(this.outfitRightSleeve);
+
+    const flavor = getFlavorOption(this.config.flavor);
+    this.jarBodyMat.color.set(flavor.bodyHex);
+    this.lidMat.color.set(flavor.lidHex);
+
+    const setJammieVisible = (visible: boolean) => {
+      for (const m of this.jammieMeshes) m.visible = visible;
+      this.head.visible = visible;
+    };
+    setJammieVisible(true);
+    for (const m of this.mouthMeshes) {
+      m.position.y = 0.56;
+      m.scale.y = 1;
+    }
+
+    if (!outfit) return;
+
+    const addJerseyBand = (primary: string, secondary: string) => {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.585, 0.585, 0.42, 24, 1, true),
+        new THREE.MeshStandardMaterial({ color: primary, roughness: 0.5, side: THREE.DoubleSide }),
+      );
+      band.position.y = 0.72;
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(0.59, 0.045, 8, 28),
+        new THREE.MeshStandardMaterial({ color: secondary, roughness: 0.4 }),
+      );
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.y = 0.92;
+      this.outfitGroup.add(band, stripe);
+    };
+
+    const dressJammieInJersey = (opts: {
+      jerseyHex: string;
+      trimHex: string;
+      lidHex: string;
+      num: string;
+      name: string;
+      hasBeard?: boolean;
+      hasHair?: boolean;
+      hasHeadband?: boolean;
+    }) => {
+      setJammieVisible(true);
+      this.jarBodyMat.color.set(opts.jerseyHex);
+      this.lidMat.color.set(opts.lidHex);
+      for (const m of this.mouthMeshes) {
+        m.position.y = 0.74;
+        m.scale.y = 0.72;
+      }
+
+      // Proper Jersey Collar at top of jar + Jersey Sleeves on both arms
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.56, 0.055, 10, 28),
+        new THREE.MeshStandardMaterial({ color: opts.trimHex, roughness: 0.45 }),
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 1.14;
+      this.outfitGroup.add(collar);
+
+      const sleeveMat = new THREE.MeshStandardMaterial({ color: opts.jerseyHex, roughness: 0.48 });
+      const cuffMat = new THREE.MeshStandardMaterial({ color: opts.trimHex, roughness: 0.42 });
+      const sleeveGeo = new THREE.CylinderGeometry(0.135, 0.145, 0.28, 16);
+      const cuffGeo = new THREE.TorusGeometry(0.145, 0.025, 8, 18);
+
+      for (const sleeveGroup of [this.outfitLeftSleeve, this.outfitRightSleeve]) {
+        const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+        sleeve.position.y = -0.14;
+        const cuff = new THREE.Mesh(cuffGeo, cuffMat);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.y = -0.27;
+        sleeveGroup.add(sleeve, cuff);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d')!;
+      ctx.fillStyle = opts.jerseyHex;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Collar & bottom trim
+      ctx.fillStyle = opts.trimHex;
+      ctx.fillRect(0, 0, canvas.width, 44);
+      ctx.fillRect(0, canvas.height - 34, canvas.width, 34);
+
+      // Print Name & Number crisply on front & back of the Jammie jar
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const cx of [256, 768]) {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 52px system-ui, -apple-system, sans-serif';
+        ctx.fillText(opts.name, cx, 130);
+        ctx.fillStyle = opts.trimHex;
+        ctx.font = '900 185px system-ui, -apple-system, sans-serif';
+        ctx.fillText(opts.num, cx, 315);
+      }
+
+      const jerseyTex = new THREE.CanvasTexture(canvas);
+      jerseyTex.colorSpace = THREE.SRGBColorSpace;
+      jerseyTex.anisotropy = 4;
+
+      // Wrap jersey cleanly around the lower/mid Jammie jar body (below the grin)
+      const jersey = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.752, 0.742, 0.48, 32, 1, true),
+        new THREE.MeshStandardMaterial({
+          map: jerseyTex,
+          emissive: new THREE.Color('#FFFFFF'),
+          emissiveMap: jerseyTex,
+          emissiveIntensity: 0.65,
+          roughness: 0.45,
+          side: THREE.DoubleSide,
+        }),
+      );
+      jersey.position.y = 0.28;
+      jersey.rotation.y = Math.PI / 2;
+      this.outfitGroup.add(jersey);
+
+      // High-contrast self-lit front & back nameplate badges so Name + Number are big & easy to read
+      const plateCanvas = document.createElement('canvas');
+      plateCanvas.width = 640;
+      plateCanvas.height = 340;
+      const pCtx = plateCanvas.getContext('2d')!;
+      pCtx.fillStyle = opts.jerseyHex;
+      pCtx.fillRect(0, 0, plateCanvas.width, plateCanvas.height);
+      pCtx.strokeStyle = opts.trimHex;
+      pCtx.lineWidth = 20;
+      pCtx.strokeRect(10, 10, plateCanvas.width - 20, plateCanvas.height - 20);
+
+      pCtx.textAlign = 'center';
+      pCtx.textBaseline = 'middle';
+      pCtx.fillStyle = '#FFFFFF';
+      pCtx.font = '900 116px system-ui, -apple-system, sans-serif';
+      pCtx.fillText(opts.name, 320, 96, 580);
+
+      pCtx.fillStyle = opts.trimHex;
+      pCtx.font = '900 165px system-ui, -apple-system, sans-serif';
+      pCtx.fillText(opts.num, 320, 236);
+
+      const plateTex = new THREE.CanvasTexture(plateCanvas);
+      plateTex.colorSpace = THREE.SRGBColorSpace;
+      plateTex.anisotropy = 4;
+
+      const plateMat = new THREE.MeshBasicMaterial({ map: plateTex });
+      const plateGeo = new THREE.PlaneGeometry(1.06, 0.56);
+
+      const frontPlate = new THREE.Mesh(plateGeo, plateMat);
+      frontPlate.position.set(0, 0.30, 0.762);
+
+      const backPlate = new THREE.Mesh(plateGeo, plateMat);
+      backPlate.position.set(0, 0.30, -0.762);
+      backPlate.rotation.y = Math.PI;
+
+      this.outfitGroup.add(frontPlate, backPlate);
+
+      if (opts.hasHair) {
+        const hair = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.48),
+          new THREE.MeshStandardMaterial({ color: '#1C1917', roughness: 0.78 }),
+        );
+        hair.scale.set(1.18, 0.55, 1.05);
+        hair.position.y = 1.84;
+        this.outfitGroup.add(hair);
+      }
+
+      if (opts.hasBeard) {
+        const beard = new THREE.Mesh(
+          new THREE.TorusGeometry(0.58, 0.08, 10, 28, Math.PI),
+          new THREE.MeshStandardMaterial({ color: '#1C1917', roughness: 0.85 }),
+        );
+        beard.rotation.x = Math.PI / 2;
+        beard.rotation.z = Math.PI;
+        beard.position.set(0, 0.24, 0);
+        this.outfitGroup.add(beard);
+      }
+
+      if (opts.hasHeadband) {
+        const headband = new THREE.Mesh(
+          new THREE.TorusGeometry(0.62, 0.055, 8, 28),
+          new THREE.MeshStandardMaterial({ color: opts.trimHex, roughness: 0.5 }),
+        );
+        headband.rotation.x = Math.PI / 2;
+        headband.position.y = 1.62;
+        this.outfitGroup.add(headband);
+      }
+    };
+
+    if (outfit === 'sport-cricket-dhoni') {
+      // MS Dhoni #7 India Jersey (Q1)
+      dressJammieInJersey({
+        jerseyHex: '#1D4ED8',
+        trimHex: '#F97316',
+        lidHex: '#1E3A8A',
+        num: '7',
+        name: 'DHONI',
+        hasHair: true,
+      });
+    } else if (outfit === 'sport-cricket' || outfit === 'sport-cricket-virat') {
+      // Virat Kohli #18 India Jersey (Q2)
+      dressJammieInJersey({
+        jerseyHex: '#1D4ED8',
+        trimHex: '#F97316',
+        lidHex: '#1E3A8A',
+        num: '18',
+        name: 'VIRAT',
+        hasHair: true,
+        hasBeard: true,
+      });
+    } else if (outfit === 'sport-cricket-rohit') {
+      // Rohit Sharma #45 India Jersey (Q3)
+      dressJammieInJersey({
+        jerseyHex: '#1D4ED8',
+        trimHex: '#F97316',
+        lidHex: '#1E3A8A',
+        num: '45',
+        name: 'ROHIT',
+        hasHair: true,
+        hasBeard: true,
+      });
+    } else if (outfit === 'sport-football' || outfit === 'sport-football-ronaldo') {
+      // Cristiano Ronaldo #7 Portugal Crimson & Gold Jersey (Q1)
+      dressJammieInJersey({
+        jerseyHex: '#B91C1C',
+        trimHex: '#FACC15',
+        lidHex: '#991B1B',
+        num: '7',
+        name: 'RONALDO',
+        hasHair: true,
+      });
+    } else if (outfit === 'sport-football-messi') {
+      // Lionel Messi #10 Argentina Sky Blue & White Jersey (Q2)
+      dressJammieInJersey({
+        jerseyHex: '#0284C7',
+        trimHex: '#F8FAFC',
+        lidHex: '#0369A1',
+        num: '10',
+        name: 'MESSI',
+        hasHair: true,
+        hasBeard: true,
+      });
+    } else if (outfit === 'sport-football-neymar') {
+      // Neymar Jr #10 Brazil Canary Gold & Green Jersey (Q3)
+      dressJammieInJersey({
+        jerseyHex: '#EAB308',
+        trimHex: '#15803D',
+        lidHex: '#CA8A04',
+        num: '10',
+        name: 'NEYMAR JR',
+        hasHair: true,
+        hasHeadband: true,
+      });
+    } else if (outfit === 'dest-beaches') {
+      addJerseyBand('#06B6D4', '#FACC15');
+    } else if (outfit === 'dest-city') {
+      addJerseyBand('#1E1B4B', '#EC4899');
+    } else if (outfit === 'dest-hills' || outfit === 'dest-village') {
+      addJerseyBand('#15803D', '#FDE68A');
+    } else if (outfit === 'food-italian') {
+      addJerseyBand('#109E5B', '#DF1F14');
+      // Chef toque hat on top
+      const toque = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.3, 0.48, 16),
+        new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.6 }),
+      );
+      toque.position.y = 1.98;
+      this.outfitGroup.add(toque);
+    } else if (outfit === 'food-indian') {
+      addJerseyBand('#F06418', '#FACC15');
+      const crown = new THREE.Mesh(
+        new THREE.TorusGeometry(0.42, 0.1, 10, 20),
+        new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: '#D97706', emissiveIntensity: 0.3 }),
+      );
+      crown.rotation.x = Math.PI / 2;
+      crown.position.y = 1.78;
+      this.outfitGroup.add(crown);
+    } else if (outfit === 'food-chinese') {
+      addJerseyBand('#B91C1C', '#FACC15');
+    }
+  }
+
+  public setFoodProp(food: CuisineThemeId | null): void {
+    if (this.activeFood === food) return;
+    this.activeFood = food;
+
+    while (this.foodHandGroup.children.length > 0) {
+      const child = this.foodHandGroup.children[0];
+      this.foodHandGroup.remove(child);
+      child.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.geometry.dispose();
+          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+          else mesh.material.dispose();
+        }
+      });
+    }
+
+    if (!food) return;
+
+    // Make food clearly visible in Jammie's raised hand from the gameplay camera
+    this.foodHandGroup.scale.setScalar(1.55);
+    this.foodHandGroup.position.set(0.22, 0.18, -0.22);
+
+    if (food === 'indian') {
+      // Natural Chole Bhature on a steel thali plate
+      const plateMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.75, roughness: 0.25 });
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.05, 24), plateMat);
+      plate.position.set(0, 0.06, -0.18);
+
+      // 2 fluffy puffed golden-brown Bhature
+      const bhaturaMat = new THREE.MeshStandardMaterial({ color: '#E59838', roughness: 0.65 });
+      for (const [bx, bz, rot] of [
+        [-0.12, -0.16, 0.2],
+        [0.08, -0.08, -0.25],
+      ] as const) {
+        const bhatura = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), bhaturaMat);
+        bhatura.scale.set(1.25, 0.45, 0.95);
+        bhatura.position.set(bx, 0.14, bz);
+        bhatura.rotation.y = rot;
+        this.foodHandGroup.add(bhatura);
+      }
+
+      // Chole katori bowl + rich dark masala curry + garnish
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.1, 0.11, 16),
+        plateMat,
+      );
+      bowl.position.set(0.16, 0.13, -0.28);
+      const chole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.125, 0.125, 0.03, 16),
+        new THREE.MeshStandardMaterial({ color: '#7C2D12', roughness: 0.55 }),
+      );
+      chole.position.set(0.16, 0.18, -0.28);
+      const chili = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.025, 0.025),
+        new THREE.MeshStandardMaterial({ color: '#16A34A' }),
+      );
+      chili.position.set(0.16, 0.2, -0.28);
+
+      this.foodHandGroup.add(plate, bowl, chole, chili);
+    } else if (food === 'italian') {
+      // Natural triangular Pizza Slice with golden crust, melted cheese & pepperoni
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0.36);
+      shape.lineTo(-0.26, -0.24);
+      shape.lineTo(0.26, -0.24);
+      shape.closePath();
+
+      const cheese = new THREE.Mesh(
+        new THREE.ExtrudeGeometry(shape, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01 }),
+        new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.45 }),
+      );
+      cheese.rotation.x = -Math.PI / 2;
+      cheese.position.set(0, 0.08, -0.22);
+
+      const crust = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 0.56, 12),
+        new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.7 }),
+      );
+      crust.rotation.z = Math.PI / 2;
+      crust.position.set(0, 0.11, 0.03);
+
+      const pepMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.5 });
+      for (const [px, pz] of [
+        [-0.07, -0.14],
+        [0.08, -0.11],
+        [0, -0.28],
+      ] as const) {
+        const pep = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.02, 12), pepMat);
+        pep.position.set(px, 0.14, pz);
+        this.foodHandGroup.add(pep);
+      }
+
+      this.foodHandGroup.add(cheese, crust);
+    } else {
+      // Natural steaming Noodle Bowl with golden noodles & chopsticks
+      const bowlMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.3 });
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.16, 0.22, 20), bowlMat);
+      bowl.position.set(0, 0.12, -0.2);
+
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(0.275, 0.025, 8, 24),
+        new THREE.MeshStandardMaterial({ color: '#DF1F14', roughness: 0.4 }),
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(0, 0.23, -0.2);
+
+      // Golden curly noodle mound
+      const noodleMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.55 });
+      for (let i = 0; i < 4; i += 1) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.14 - i * 0.02, 0.035, 8, 16), noodleMat);
+        coil.rotation.x = Math.PI / 2 + i * 0.12;
+        coil.position.set(0, 0.22 + i * 0.02, -0.2);
+        this.foodHandGroup.add(coil);
+      }
+
+      // Two wooden chopsticks
+      const stickMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.65 });
+      for (const angle of [-0.14, 0.08]) {
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.008, 0.54, 8), stickMat);
+        stick.position.set(0.08, 0.36, -0.2);
+        stick.rotation.z = -0.45 + angle;
+        stick.rotation.x = 0.2;
+        this.foodHandGroup.add(stick);
+      }
+
+      this.foodHandGroup.add(bowl, rim);
+    }
+  }
+
+  public setVehicle(vehicle: RoundVehicleId | null): void {
+    if (this.activeVehicle === vehicle) return;
+    this.activeVehicle = vehicle;
+
+    while (this.vehicleGroup.children.length > 0) {
+      const child = this.vehicleGroup.children[0];
+      this.vehicleGroup.remove(child);
+      child.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          mesh.geometry.dispose();
+          if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+          else mesh.material.dispose();
+        }
+      });
+    }
+
+    if (!vehicle) {
+      this.bodyPivot.position.y = 0.64;
+      return;
+    }
+
+    // Raise Jammie slightly when seated on a vehicle (keep skates closer to ice)
+    this.bodyPivot.position.y = vehicle === 'ice-skates' ? 0.72 : 0.88;
+
+    const tireMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.7, roughness: 0.25 });
+
+    const addWheel = (x: number, y: number, z: number, r = 0.28, w = 0.16) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 18), tireMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(x, y, z);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.52, r * 0.52, w + 0.02, 12), rimMat);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.set(x, y, z);
+      this.vehicleGroup.add(wheel, hub);
+    };
+
+    if (vehicle === 'ice-skates') {
+      // Hills: Ice Skates (gleaming steel blades + frost-blue skate boots under Jammie)
+      const bladeMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.9, roughness: 0.15 });
+      const bootMat = new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.35 });
+      for (const sx of [-0.3, 0.3]) {
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.44), bootMat);
+        boot.position.set(sx, 0.24, 0);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.11, 0.62), bladeMat);
+        blade.position.set(sx, 0.08, -0.04);
+        this.vehicleGroup.add(boot, blade);
+      }
+    } else if (vehicle === 'bulletkart') {
+      // Village: Traditional Wooden Bullock Cart pulled by 2 Bullocks
+      const woodMat = new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.85 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#451A03', roughness: 0.9 });
+      const bullMat = new THREE.MeshStandardMaterial({ color: '#F5F3EE', roughness: 0.7 });
+      const hornMat = new THREE.MeshStandardMaterial({ color: '#1C1917', roughness: 0.5 });
+
+      // Cart bed + side rails
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 1.55), woodMat);
+      bed.position.set(0, 0.52, 0.15);
+      this.vehicleGroup.add(bed);
+      for (const sx of [-0.6, 0.6]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 1.55), darkWoodMat);
+        rail.position.set(sx, 0.72, 0.15);
+        this.vehicleGroup.add(rail);
+      }
+
+      // 2 large wooden spoked wheels
+      for (const wx of [-0.74, 0.74]) {
+        const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 20), darkWoodMat);
+        wheel.rotation.y = Math.PI / 2;
+        wheel.position.set(wx, 0.44, 0.15);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 10), woodMat);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.set(wx, 0.44, 0.15);
+        this.vehicleGroup.add(wheel, hub);
+      }
+
+      // Yoke pole + crossbar
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.75, 8), darkWoodMat);
+      pole.rotation.x = Math.PI / 2;
+      pole.position.set(0, 0.62, -1.4);
+      const yoke = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.55, 8), darkWoodMat);
+      yoke.rotation.z = Math.PI / 2;
+      yoke.position.set(0, 0.82, -2.1);
+      this.vehicleGroup.add(pole, yoke);
+
+      // 2 Prominent Bulls pulling the cart (with legs, snouts, ears & curved horns)
+      const legGeo = new THREE.CylinderGeometry(0.06, 0.055, 0.42, 8);
+      for (const bx of [-0.58, 0.58]) {
+        const bullBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.92), bullMat);
+        bullBody.position.set(bx, 0.58, -2.1);
+        const bullHead = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.3, 0.36), bullMat);
+        bullHead.position.set(bx, 0.76, -2.65);
+        const snout = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.16, 0.14),
+          new THREE.MeshStandardMaterial({ color: '#E2A884', roughness: 0.7 }),
+        );
+        snout.position.set(bx, 0.68, -2.86);
+        this.vehicleGroup.add(bullBody, bullHead, snout);
+
+        for (const lx of [-0.15, 0.15]) {
+          for (const lz of [-0.32, 0.32]) {
+            const leg = new THREE.Mesh(legGeo, bullMat);
+            leg.position.set(bx + lx, 0.21, -2.1 + lz);
+            this.vehicleGroup.add(leg);
+          }
+        }
+
+        for (const hx of [-0.16, 0.16]) {
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.3, 6), hornMat);
+          horn.position.set(bx + hx, 1.0, -2.62);
+          horn.rotation.z = hx < 0 ? 0.45 : -0.45;
+          this.vehicleGroup.add(horn);
+        }
+      }
+    } else if (vehicle === 'car') {
+      // City: Sleek City Coupe Car
+      const carMat = new THREE.MeshStandardMaterial({ color: '#146EF5', metalness: 0.55, roughness: 0.25 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: '#BAE6FD', metalness: 0.8, roughness: 0.15 });
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 2.35), carMat);
+      lower.position.set(0, 0.44, 0);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.32, 1.15), glassMat);
+      cabin.position.set(0, 0.78, 0.1);
+      const headlightMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', emissive: '#FEF08A', emissiveIntensity: 1.8 });
+      for (const lx of [-0.46, 0.46]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), headlightMat);
+        hl.position.set(lx, 0.46, -1.19);
+        this.vehicleGroup.add(hl);
+      }
+      this.vehicleGroup.add(lower, cabin);
+      addWheel(-0.75, 0.28, -0.78);
+      addWheel(0.75, 0.28, -0.78);
+      addWheel(-0.75, 0.28, 0.78);
+      addWheel(0.75, 0.28, 0.78);
+    } else {
+      // Beaches: Beach Cycle (teal frame + 2 large wheels + handlebars)
+      const frameMat = new THREE.MeshStandardMaterial({ color: '#06B6D4', roughness: 0.35 });
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.55), frameMat);
+      bar.position.set(0, 0.56, 0);
+      const handlebar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.035, 0.85, 8),
+        new THREE.MeshStandardMaterial({ color: '#FACC15' }),
+      );
+      handlebar.rotation.z = Math.PI / 2;
+      handlebar.position.set(0, 0.94, -0.68);
+      this.vehicleGroup.add(bar, handlebar);
+      addWheel(0, 0.38, -0.78, 0.38, 0.08);
+      addWheel(0, 0.38, 0.78, 0.38, 0.08);
+    }
+  }
+
+  public setSuperhero(hero: SuperheroThemeId | null): void {
+    if (this.activeSuperhero === hero) return;
+    this.activeSuperhero = hero;
+
+    const clearGroup = (group: THREE.Group) => {
+      while (group.children.length > 0) {
+        const child = group.children[0];
+        group.remove(child);
+        child.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            mesh.geometry.dispose();
+            if (Array.isArray(mesh.material)) mesh.material.forEach((m) => m.dispose());
+            else mesh.material.dispose();
+          }
+        });
+      }
+    };
+
+    clearGroup(this.superheroGroup);
+    clearGroup(this.superheroRightHand);
+    clearGroup(this.superheroLeftHand);
+    this.root.scale.set(1, 1, 1);
+
+    const flavor = getFlavorOption(this.config.flavor);
+    if (!hero) {
+      this.jarBodyMat.color.set(flavor.bodyHex);
+      this.lidMat.color.set(flavor.lidHex);
+      return;
+    }
+
+    if (hero === 'thor') {
+      this.jarBodyMat.color.set('#334155');
+      this.lidMat.color.set('#CBD5E1');
+      // Crimson hero cape
+      const cape = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 1.15, 0.08),
+        new THREE.MeshStandardMaterial({ color: '#DF1F14', roughness: 0.7 }),
+      );
+      cape.position.set(0, 0.55, 0.58);
+      cape.rotation.x = 0.16;
+      this.superheroGroup.add(cape);
+
+      // Electric aura ring
+      const aura = new THREE.Mesh(
+        new THREE.TorusGeometry(0.85, 0.04, 8, 32),
+        new THREE.MeshStandardMaterial({ color: '#38BDF8', emissive: '#38BDF8', emissiveIntensity: 2.0 }),
+      );
+      aura.rotation.x = Math.PI / 2;
+      aura.position.set(0, 0.15, 0);
+      this.superheroGroup.add(aura);
+
+      // Mjolnir hammer in right hand
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8),
+        new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.8 }),
+      );
+      handle.position.set(0, 0.25, 0);
+      const hammerHead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.24, 0.24),
+        new THREE.MeshStandardMaterial({
+          color: '#CBD5E1',
+          metalness: 0.7,
+          roughness: 0.25,
+          emissive: '#38BDF8',
+          emissiveIntensity: 0.45,
+        }),
+      );
+      hammerHead.position.set(0, 0.52, 0);
+      this.superheroRightHand.add(handle, hammerHead);
+    } else if (hero === 'hulk') {
+      this.jarBodyMat.color.set('#16A34A');
+      this.lidMat.color.set('#15803D');
+      this.root.scale.set(1.14, 1.14, 1.14);
+      const gammaMat = new THREE.MeshStandardMaterial({
+        color: '#22C55E',
+        emissive: '#16A34A',
+        emissiveIntensity: 0.85,
+        roughness: 0.45,
+      });
+      const leftFist = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), gammaMat);
+      const rightFist = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), gammaMat);
+      this.superheroLeftHand.add(leftFist);
+      this.superheroRightHand.add(rightFist);
+
+      const shockRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.92, 0.05, 8, 32),
+        new THREE.MeshStandardMaterial({ color: '#4ADE80', emissive: '#22C55E', emissiveIntensity: 1.8 }),
+      );
+      shockRing.rotation.x = Math.PI / 2;
+      shockRing.position.set(0, 0.12, 0);
+      this.superheroGroup.add(shockRing);
+    } else if (hero === 'iron-man') {
+      this.jarBodyMat.color.set('#B91C1C');
+      this.lidMat.color.set('#FACC15');
+      // Glowing Arc Reactor on chest + gold repulsor gauntlets
+      const reactor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: '#E0F2FE', emissive: '#38BDF8', emissiveIntensity: 2.4 }),
+      );
+      reactor.rotation.x = Math.PI / 2;
+      reactor.position.set(0, 0.76, -0.56);
+      this.superheroGroup.add(reactor);
+
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: '#FACC15',
+        metalness: 0.8,
+        roughness: 0.2,
+        emissive: '#F59E0B',
+        emissiveIntensity: 0.35,
+      });
+      const leftGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.28, 12), goldMat);
+      const rightGauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.28, 12), goldMat);
+      this.superheroLeftHand.add(leftGauntlet);
+      this.superheroRightHand.add(rightGauntlet);
+    } else {
+      this.jarBodyMat.color.set('#1D4ED8');
+      this.lidMat.color.set('#F8FAFC');
+      // Captain America: Star Vibranium Shield on left hand
+      const shieldRed = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.46, 0.07, 24),
+        new THREE.MeshStandardMaterial({ color: '#DF1F14', metalness: 0.4, roughness: 0.35 }),
+      );
+      shieldRed.rotation.x = Math.PI / 2;
+      const shieldWhite = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.08, 24),
+        new THREE.MeshStandardMaterial({ color: '#F8FAFC', metalness: 0.3, roughness: 0.35 }),
+      );
+      shieldWhite.rotation.x = Math.PI / 2;
+      const shieldBlue = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.18, 0.09, 24),
+        new THREE.MeshStandardMaterial({ color: '#146EF5', metalness: 0.4, roughness: 0.35 }),
+      );
+      shieldBlue.rotation.x = Math.PI / 2;
+      this.superheroLeftHand.add(shieldRed, shieldWhite, shieldBlue);
+    }
   }
 
   public dispose(): void {

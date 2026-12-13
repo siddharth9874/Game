@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { AnswerTargets } from './components/AnswerTargets/AnswerTargets';
+import { FoundersClubModal } from './components/FoundersClub/FoundersClubModal';
 import { GameHUD } from './components/GameHUD/GameHUD';
 import { LandingPage } from './components/LandingPage/LandingPage';
+import { RoundChoiceModal } from './components/Personalization/RoundChoiceModal';
 import { QuestionPanel } from './components/QuestionPanel/QuestionPanel';
 import { ResultsScreen } from './components/ResultsScreen/ResultsScreen';
 import {
   PauseModal,
+  RoundCelebration,
   ResultOverlay,
   StageTransitionWipe,
 } from './components/Transitions/ResultOverlay';
-import { STAGE_CONFIGS } from './data/stages';
+import { GAME_STAGES } from './data/stages';
 import { GameEngine } from './game/GameEngine';
-import { AnswerIndex, GameSnapshot, ProjectedTargetPoint } from './game/GameState';
+import {
+  AnswerIndex,
+  GameSnapshot,
+  ProjectedTargetPoint,
+  QUESTIONS_PER_ROUND,
+  QUIZ_ROUNDS,
+  QuizCategory,
+} from './game/GameState';
 import {
   DEFAULT_JAMMIE_CUSTOMIZATION,
   JammieCustomization,
 } from './game/JammieCharacterConfig';
+import {
+  DEFAULT_PERSONALIZATION,
+  PersonalizationConfig,
+  SUPERHERO_OPTIONS,
+} from './game/PersonalizationConfig';
 import { MAX_TOTAL_SCORE } from './game/ScoringSystem';
 
 const INITIAL_SNAPSHOT: GameSnapshot = {
@@ -45,6 +60,30 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<GameSnapshot>(INITIAL_SNAPSHOT);
   const [projectedTargets, setProjectedTargets] = useState<ProjectedTargetPoint[]>([]);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<QuizCategory>('founder');
+  const [completedRound, setCompletedRound] = useState<number | null>(null);
+  const [personalization, setPersonalization] = useState<PersonalizationConfig>(DEFAULT_PERSONALIZATION);
+  const [personalizingOpen, setPersonalizingOpen] = useState(false);
+  const [heroTransformVisible, setHeroTransformVisible] = useState(false);
+  const [controlsCollapsed, setControlsCollapsed] = useState(false);
+  const [foundersClubOpen, setFoundersClubOpen] = useState(false);
+  const [isClubMember, setIsClubMember] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('jammie_founders_club_member_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleMarkClubMember = () => {
+    setIsClubMember(true);
+    try {
+      window.localStorage.setItem('jammie_founders_club_member_v1', 'true');
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -54,6 +93,8 @@ export default function App() {
       onSnapshot: (next) => setSnapshot(next),
       onTargetsProjected: (pts) => setProjectedTargets(pts),
       onWebGLFallback: (reason) => setWebglError(reason),
+      onRoundComplete: (roundNumber) => setCompletedRound(roundNumber),
+      onRequestPersonalize: () => setPersonalizingOpen(true),
     });
     engineRef.current = engine;
 
@@ -68,16 +109,50 @@ export default function App() {
     ? engine.questionManager.getQuestion(snapshot.stageIndex)
     : null;
   const currentStage = engine
-    ? engine.questionManager.getStageConfig(snapshot.stageIndex)
-    : STAGE_CONFIGS[0];
+    ? engine.getEffectiveStageConfig(snapshot.stageIndex)
+    : GAME_STAGES[0];
+  const stages = engine ? engine.questionManager.getAllStages() : GAME_STAGES;
 
   const isInArena =
     snapshot.phase !== 'INTRO' && snapshot.phase !== 'COMPLETED';
 
-  const handleStart = () => engineRef.current?.startGame();
-  const handleRestart = () => engineRef.current?.restartGame();
-  const handleExit = () => engineRef.current?.returnToLanding();
-  const handleNextStage = () => engineRef.current?.advanceStage();
+  const handleStart = () => {
+    setPersonalizingOpen(true);
+  };
+  const handleStartChampionship = () => {
+    setPersonalizingOpen(false);
+    setCompletedRound(null);
+    setHeroTransformVisible(false);
+    engineRef.current?.setPersonalization(personalization);
+    engineRef.current?.startGame(selectedCategory);
+  };
+  const handleCategoryChange = (category: QuizCategory) => {
+    setSelectedCategory(category);
+    engineRef.current?.setQuizCategory(category);
+  };
+  const handleRestart = () => {
+    setCompletedRound(null);
+    setHeroTransformVisible(false);
+    engineRef.current?.setPersonalization(personalization);
+    engineRef.current?.restartGame();
+  };
+  const handleExit = () => {
+    setCompletedRound(null);
+    setHeroTransformVisible(false);
+    engineRef.current?.returnToLanding();
+  };
+  const handleNextStage = () => {
+    engineRef.current?.requestAdvanceStage();
+  };
+  const handleContinueRound = () => {
+    const finishedRound = completedRound;
+    setCompletedRound(null);
+    engineRef.current?.advanceStage();
+    if (finishedRound === 3) {
+      setHeroTransformVisible(true);
+      window.setTimeout(() => setHeroTransformVisible(false), 2100);
+    }
+  };
   const handleTogglePause = () => engineRef.current?.togglePause();
   const handleToggleMute = () => engineRef.current?.toggleMute();
   const handleToggleGroove = () => engineRef.current?.toggleGroove();
@@ -110,15 +185,34 @@ export default function App() {
 
       {/* Step 1: Vermilion Jammie Scroll-To-Enter Hero + Live 3D Character Customizer */}
       <AnimatePresence>
-        {snapshot.phase === 'INTRO' && (
+        {snapshot.phase === 'INTRO' && !personalizingOpen && (
           <LandingPage
-            highScore={snapshot.highScore}
             introScrollProgress={snapshot.introScrollProgress}
             groovePlaying={snapshot.groovePlaying}
             characterConfig={snapshot.characterConfig}
+            selectedCategory={selectedCategory}
             onUpdateCharacter={handleUpdateCharacter}
+            onCategoryChange={handleCategoryChange}
             onToggleGroove={handleToggleGroove}
             onStart={handleStart}
+            showFoundersClub={isClubMember}
+            onOpenFoundersClub={() => setFoundersClubOpen(true)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Pre-Game Round 1 Choice: Cricket, Football, or Volleyball */}
+      <AnimatePresence>
+        {snapshot.phase === 'INTRO' && personalizingOpen && (
+          <RoundChoiceModal
+            config={personalization}
+            onChange={(next) => {
+              setPersonalization(next);
+              engineRef.current?.setPersonalization(next);
+            }}
+            onPlaySound={() => engineRef.current?.playSelectionSound()}
+            onStartRound1={handleStartChampionship}
+            onClose={() => setPersonalizingOpen(false)}
           />
         )}
       </AnimatePresence>
@@ -129,8 +223,7 @@ export default function App() {
           <GameHUD
             snapshot={snapshot}
             stageConfig={currentStage}
-            onTogglePause={handleTogglePause}
-            onRestart={handleRestart}
+            stages={stages}
             onToggleMute={handleToggleMute}
             onToggleGroove={handleToggleGroove}
             onToggleAccessible={handleToggleAccessible}
@@ -140,6 +233,7 @@ export default function App() {
             question={currentQuestion}
             stageConfig={currentStage}
             visible={snapshot.phase !== 'TRANSITION'}
+            isAnswered={snapshot.phase === 'RESULT'}
           />
 
           {snapshot.phase !== 'TRANSITION' && (
@@ -148,24 +242,72 @@ export default function App() {
               stageConfig={currentStage}
               snapshot={snapshot}
               projectedTargets={projectedTargets}
+              controlsCollapsed={controlsCollapsed}
+              onToggleControls={() => setControlsCollapsed((prev) => !prev)}
               onAimTarget={handleAimTarget}
               onFireTarget={handleFireTarget}
             />
           )}
 
-          <ResultOverlay
-            snapshot={snapshot}
-            question={currentQuestion}
-            stageConfig={currentStage}
-            isFinalStage={snapshot.stageIndex === STAGE_CONFIGS.length - 1}
-            onNextStage={handleNextStage}
-          />
+          {completedRound === null && (
+            <ResultOverlay
+              snapshot={snapshot}
+              question={currentQuestion}
+              stageConfig={currentStage}
+              isFinalStage={snapshot.stageIndex === (engine?.questionManager.getTotalStages() ?? stages.length) - 1}
+              isRoundEnd={(snapshot.stageIndex + 1) % QUESTIONS_PER_ROUND === 0}
+              onNextStage={handleNextStage}
+            />
+          )}
+
+          <AnimatePresence>
+            {completedRound !== null && (
+              <RoundCelebration
+                roundNumber={completedRound}
+                totalRounds={QUIZ_ROUNDS}
+                characterConfig={snapshot.characterConfig}
+                personalization={personalization}
+                onUpdatePersonalization={(next) => {
+                  setPersonalization(next);
+                  engineRef.current?.setPersonalization(next);
+                }}
+                onPlaySelectSound={() => engineRef.current?.playSelectionSound()}
+                onContinue={handleContinueRound}
+              />
+            )}
+          </AnimatePresence>
 
           {/* Non-blocking top-center scrolling banner so the 3D Red->Purple->Blue path glides cleanly beneath Jammie */}
           <StageTransitionWipe
-            active={snapshot.phase === 'TRANSITION'}
+            active={snapshot.phase === 'TRANSITION' && !heroTransformVisible}
             nextStageConfig={currentStage}
           />
+
+          {/* Cinematic Round 4 Superhero Transformation Overlay */}
+          <AnimatePresence>
+            {heroTransformVisible && (() => {
+              const heroOpt =
+                SUPERHERO_OPTIONS.find((h) => h.id === personalization.superhero) ?? SUPERHERO_OPTIONS[0];
+              return (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none"
+                  style={{
+                    background: `radial-gradient(circle, ${heroOpt.primaryHex}66 0%, rgba(0,0,0,0.78) 70%)`,
+                  }}
+                >
+                  <div className="rounded-3xl border-2 border-[#FFF8EA] bg-[#111111]/90 px-8 py-6 text-center text-[#F5F3EE] shadow-[0_0_80px_rgba(255,255,255,0.28)] animate-pulse">
+                    <p className="text-4xl sm:text-5xl">{heroOpt.emoji}</p>
+                    <p className="mt-2 text-xs font-extrabold uppercase tracking-[0.2em]" style={{ color: heroOpt.accentHex }}>
+                      Round 4 Transformation
+                    </p>
+                    <h2 className="mt-1 font-display text-3xl sm:text-4xl font-black">
+                      {heroOpt.label} Mode Activated!
+                    </h2>
+                  </div>
+                </div>
+              );
+            })()}
+          </AnimatePresence>
 
           <PauseModal
             open={snapshot.isPaused}
@@ -177,16 +319,28 @@ export default function App() {
         </>
       )}
 
-      {/* Step 8: Grand Championship Finale Results Screen */}
+      {/* Grand Championship Finale Results Screen */}
       {snapshot.phase === 'COMPLETED' && engine && (
         <ResultsScreen
           summary={engine.scoring.getSummary()}
           history={snapshot.history}
+          stages={stages}
+          category={selectedCategory}
+          personalization={personalization}
           characterConfig={snapshot.characterConfig}
           onRestart={handleRestart}
           onExit={handleExit}
+          onOpenFoundersClub={() => setFoundersClubOpen(true)}
+          onClubJoined={handleMarkClubMember}
         />
       )}
+
+      {/* Jammie Elite Founders Club (250 Founding Spots & Benefits) */}
+      <FoundersClubModal
+        open={foundersClubOpen}
+        onClose={() => setFoundersClubOpen(false)}
+        onClubJoined={handleMarkClubMember}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { StageConfig } from '../game/GameState';
+import { QUIZ_STAGE_COUNT, StageConfig } from '../game/GameState';
 
 /**
  * Authentic Jammie.ai color progression directly sampled from the reference video & site:
@@ -198,3 +198,5 @@ export const STAGE_CONFIGS: StageConfig[] = [
     },
   },
 ];
+
+export const GAME_STAGES = STAGE_CONFIGS.slice(0, QUIZ_STAGE_COUNT);

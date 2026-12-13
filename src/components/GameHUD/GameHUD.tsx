@@ -1,14 +1,12 @@
 import { motion } from 'motion/react';
-import { Accessibility, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { STAGE_CONFIGS } from '../../data/stages';
+import { Accessibility, Volume2, VolumeX } from 'lucide-react';
 import { GameSnapshot, StageConfig } from '../../game/GameState';
 import { JammieAvatarSvg, JammieSquad } from '../JammieCrew/JammieAvatarSvg';
 
 interface GameHUDProps {
   snapshot: GameSnapshot;
   stageConfig: StageConfig;
-  onTogglePause: () => void;
-  onRestart: () => void;
+  stages: StageConfig[];
   onToggleMute: () => void;
   onToggleGroove: () => void;
   onToggleAccessible: () => void;
@@ -17,32 +15,31 @@ interface GameHUDProps {
 export function GameHUD({
   snapshot,
   stageConfig,
-  onTogglePause,
-  onRestart,
+  stages,
   onToggleMute,
   onToggleGroove,
   onToggleAccessible,
 }: GameHUDProps) {
   const stageNumStr = String(stageConfig.stageNumber).padStart(2, '0');
-  const totalStr = String(STAGE_CONFIGS.length).padStart(2, '0');
+  const totalStr = String(stages.length).padStart(2, '0');
 
   const squadMood: 'idle' | 'aiming' | 'correct' | 'wrong' =
     snapshot.phase === 'RESULT' && snapshot.lastAttempt
-      ? snapshot.lastAttempt.quality === 'avg'
-        ? 'idle'
-        : 'correct'
+      ? snapshot.lastAttempt.isCorrect
+        ? 'correct'
+        : 'wrong'
       : snapshot.phase === 'AIMING'
         ? 'aiming'
         : 'idle';
 
   return (
     <>
-      {/* Razor-thin 12-stage progress rail along very top edge */}
+      {/* Razor-thin stage progress rail along very top edge */}
       <div
-        aria-label={`Stage ${stageConfig.stageNumber} of ${STAGE_CONFIGS.length}`}
+        aria-label={`Stage ${stageConfig.stageNumber} of ${stages.length}`}
         className="fixed top-0 left-0 right-0 z-30 h-1.5 flex gap-0.5 bg-black pointer-events-none"
       >
-        {STAGE_CONFIGS.map((st, idx) => {
+        {stages.map((st, idx) => {
           const attempt = snapshot.history.find((h) => h.stageNumber === st.stageNumber);
           let bg = 'bg-white/15';
           if (attempt) {
@@ -59,9 +56,9 @@ export function GameHUD({
         })}
       </div>
 
-      {/* Signature Jammie Top-Center Floating Warm Cream Capsule HUD (exact frame 00:02 - 00:04) */}
-      <header className="fixed top-3.5 left-1/2 -translate-x-1/2 z-20 px-3 pointer-events-none w-full max-w-2xl flex justify-center">
-        <div className="pointer-events-auto flex items-center gap-2 sm:gap-4 bg-[#F5F3EE] text-[#111111] rounded-full pl-2 pr-2 py-1.5 shadow-[0_12px_34px_rgba(0,0,0,0.55)] border border-[#111111]/12">
+      {/* Signature Jammie Top-Center Floating Warm Cream Capsule HUD */}
+      <header className="fixed top-2.5 sm:top-3.5 left-1/2 -translate-x-1/2 z-30 px-2 sm:px-3 pointer-events-none w-full flex justify-center">
+        <div className="pointer-events-auto w-auto max-w-[calc(100vw-1rem)] flex items-center justify-center gap-x-2 bg-[#F5F3EE] text-[#111111] rounded-full px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-[0_12px_34px_rgba(0,0,0,0.55)] border border-[#111111]/12">
           {/* Customized Jammie Avatar + Stage Counter */}
           <div className="flex items-center gap-2 pr-1">
             <JammieAvatarSvg
@@ -79,11 +76,6 @@ export function GameHUD({
             <span className="font-extrabold text-xs sm:text-sm text-[#111111] whitespace-nowrap">
               {stageConfig.title}
             </span>
-          </div>
-
-          {/* Tabular Score inside black Jammie pill */}
-          <div className="px-3 py-1 rounded-full bg-[#111111] text-[#F5F3EE] font-mono-tabular text-xs font-bold whitespace-nowrap">
-            {snapshot.score} <span className="text-[#F5F3EE]/55">/ {snapshot.maxScore}</span>
           </div>
 
           {/* Compact functional controls */}
@@ -144,25 +136,6 @@ export function GameHUD({
               {snapshot.muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
             </button>
 
-            <button
-              type="button"
-              onClick={onRestart}
-              aria-label="Restart Game"
-              title="Restart Game"
-              className="w-8 h-8 rounded-full bg-[#111111]/8 text-[#111111] hover:bg-[#111111]/14 inline-flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onTogglePause}
-              aria-label="Pause Game"
-              title="Pause Game"
-              className="w-8 h-8 rounded-full bg-[#111111]/8 text-[#111111] hover:bg-[#111111]/14 inline-flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Pause className="w-3.5 h-3.5" />
-            </button>
           </div>
         </div>
       </header>
@@ -175,7 +148,7 @@ export function GameHUD({
         aria-label="Stage progression"
         className="hidden xl:flex fixed right-6 top-1/2 -translate-y-1/2 z-20 flex-col items-end gap-1.5 pointer-events-none select-none"
       >
-        {STAGE_CONFIGS.map((st, idx) => {
+        {stages.map((st, idx) => {
           const isCurrent = idx === snapshot.stageIndex;
           const attempt = snapshot.history.find((h) => h.stageNumber === st.stageNumber);
           return (

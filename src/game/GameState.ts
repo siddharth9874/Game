@@ -1,5 +1,9 @@
 import { JammieCustomization } from './JammieCharacterConfig';
 
+export const QUESTIONS_PER_ROUND = 3;
+export const QUIZ_ROUNDS = 4;
+export const QUIZ_STAGE_COUNT = QUESTIONS_PER_ROUND * QUIZ_ROUNDS;
+
 export type SportMechanicId =
   | 'archery'
   | 'javelin'
@@ -12,11 +16,38 @@ export type SportMechanicId =
   | 'baseball'
   | 'disc-throw'
   | 'table-tennis'
+  | 'run-to-answer'
   | 'final-championship';
 
 export type AnswerIndex = 0 | 1 | 2;
 export type AnswerLetter = 'A' | 'B' | 'C';
 export type AnswerQuality = 'best' | 'mid' | 'avg';
+export type QuizCategory = 'founder' | 'marketing';
+export type QuestionDifficulty = 'easy' | 'medium' | 'difficult';
+export type QuestionField = 'tech' | 'market' | 'investor' | 'current-affairs';
+
+export const ROUND_FIELDS: readonly QuestionField[] = [
+  'tech',
+  'market',
+  'investor',
+  'current-affairs',
+] as const;
+
+export const ROUND_FIELD_LABELS: Record<QuestionField, string> = {
+  tech: 'Tech',
+  market: 'Market',
+  investor: 'Investor',
+  'current-affairs': 'CA in Market',
+};
+
+export type VisualCardKind =
+  | 'launch-alerts'
+  | 'reel-compare'
+  | 'ai-shopping-split'
+  | 'logo-mistake'
+  | 'email-headers'
+  | 'onboarding-pipeline'
+  | 'tiny-logos';
 
 export interface AnswerOption {
   letter: AnswerLetter;
@@ -28,14 +59,20 @@ export interface AnswerOption {
 
 export interface QuizQuestion {
   id: string;
+  category: QuizCategory;
+  difficulty: QuestionDifficulty;
+  field?: QuestionField;
   stageNumber: number;
   sport: SportMechanicId;
   question: string;
+  visualCard?: VisualCardKind;
   options: [AnswerOption, AnswerOption, AnswerOption];
   correctIndex: AnswerIndex; // Index of the 'best' (100 pt) option
   explanation: string;
   points: number;
 }
+
+export type QuizQuestionTemplate = Omit<QuizQuestion, 'stageNumber' | 'sport'>;
 
 export interface StageConfig {
   stageNumber: number;

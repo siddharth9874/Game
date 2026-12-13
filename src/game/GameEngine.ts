@@ -1,12 +1,14 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { AthleteRig } from './AthleteRig';
+import { AthleteRig, RoundOutfitId, RoundVehicleId } from './AthleteRig';
 import {
   AnswerIndex,
   GamePhase,
   GameSnapshot,
   ProjectedTargetPoint,
+  QUESTIONS_PER_ROUND,
+  QuizCategory,
   QuizQuestion,
   StageConfig,
 } from './GameState';
@@ -16,7 +18,12 @@ import {
   saveJammieCustomization,
 } from './JammieCharacterConfig';
 import { JammieScrollingPath, SEGMENT_LENGTH } from './JammieScrollingPath';
+import {
+  DEFAULT_PERSONALIZATION,
+  PersonalizationConfig,
+} from './PersonalizationConfig';
 import { QuestionManager } from './QuestionManager';
+import { RoundThemeManager } from './RoundThemeManager';
 import { MAX_TOTAL_SCORE, ScoringSystem } from './ScoringSystem';
 import { SoundManager } from './SoundManager';
 import { SportsStageController } from './StageCommon';
@@ -26,6 +33,8 @@ export interface EngineCallbacks {
   onSnapshot: (snapshot: GameSnapshot) => void;
   onTargetsProjected: (points: ProjectedTargetPoint[]) => void;
   onWebGLFallback: (reason: string) => void;
+  onRoundComplete: (roundNumber: number) => void;
+  onRequestPersonalize?: () => void;
 }
 
 const _projVec = new THREE.Vector3();
@@ -65,6 +74,8 @@ export class GameEngine {
   private camera: THREE.PerspectiveCamera;
   private athlete: AthleteRig;
   private scrollingPath: JammieScrollingPath | null = null;
+  private roundThemeManager = new RoundThemeManager();
+  private personalization: PersonalizationConfig = { ...DEFAULT_PERSONALIZATION };
   private currentStage: SportsStageController | null = null;
   private outgoingStage: SportsStageController | null = null;
   private introShowcase = new THREE.Group();
@@ -95,6 +106,7 @@ export class GameEngine {
   private chargeLevel = 0;
   private isCharging = false;
   private aimX = 0;
+  private isRoundCelebrationActive = false;
   private pointerLookX = 0;
   private pointerLookY = 0;
   private isPaused = false;
@@ -154,6 +166,7 @@ export class GameEngine {
     // Persistent customizable 3D Jammie Mascot character
     this.athlete = new AthleteRig('#DF1F14', this.characterConfig);
     this.scene.add(this.athlete.root);
+    this.scene.add(this.roundThemeManager.root);
 
     this.buildIntroShowcase();
     this.initRenderer();
@@ -256,8 +269,8 @@ export class GameEngine {
       opacity: 0.92,
       depthWrite: false,
     });
-    const wordmarkPlane = new THREE.Mesh(new THREE.PlaneGeometry(9.2, 4.6), this.introWordmarkMat);
-    wordmarkPlane.position.set(0, 1.9, -2.6);
+    const wordmarkPlane = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 4.2), this.introWordmarkMat);
+    wordmarkPlane.position.set(0, 2.25, -2.6);
     this.introShowcase.add(wordmarkPlane);
 
     // Clean, minimal Jammie warm-cream floor pedestal (zero distracting floating rings!)
@@ -330,7 +343,7 @@ export class GameEngine {
   /**
    * Authentic Jammie.ai wheel scrolling:
    * - On INTRO: scrolling down tilts the crimson hero into the continuous 3D Red->Purple->Blue path!
-   * - On RESULT: scrolling down smoothly glides you forward along the 3D path into the next sport!
+   * - On RESULT: scrolling down advances, pausing for round celebrations when needed.
    */
   private onWheel = (e: WheelEvent): void => {
     if (this.isPaused) return;
@@ -340,7 +353,7 @@ export class GameEngine {
       if (Math.abs(delta) < 2) return;
       this.nudgeIntroScroll(delta * 0.0014);
     } else if (this.phase === 'RESULT' && e.deltaY > 18) {
-      this.advanceStage();
+      this.requestAdvanceStage();
     }
   };
 
@@ -359,7 +372,7 @@ export class GameEngine {
       this.nudgeIntroScroll(deltaY * 0.0042);
     } else if (this.phase === 'RESULT' && deltaY > 42) {
       this.touchStartY = null;
-      this.advanceStage();
+      this.requestAdvanceStage();
     }
   };
 
@@ -378,7 +391,15 @@ export class GameEngine {
     this.emitSnapshot();
 
     if (this.introScrollProgress >= 0.82) {
-      this.startGame();
+      if (this.callbacks.onRequestPersonalize) {
+        this.introScrollProgress = 0;
+        this.scene.background = new THREE.Color('#DF1F14');
+        if (this.scrollingPath) this.scrollingPath.root.visible = false;
+        this.emitSnapshot();
+        this.callbacks.onRequestPersonalize();
+      } else {
+        this.startGame();
+      }
     }
   }
 
@@ -461,6 +482,7 @@ export class GameEngine {
   };
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (this.isRoundCelebrationActive) return;
     if (e.key === 'Escape' && this.phase !== 'INTRO' && this.phase !== 'COMPLETED') {
       this.togglePause();
       return;
@@ -469,13 +491,17 @@ export class GameEngine {
 
     if (this.phase === 'RESULT' && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
       e.preventDefault();
-      this.advanceStage();
+      this.requestAdvanceStage();
       return;
     }
 
     if (this.phase === 'INTRO' && e.key === 'ArrowDown') {
       e.preventDefault();
-      this.startGame();
+      if (this.callbacks.onRequestPersonalize) {
+        this.callbacks.onRequestPersonalize();
+      } else {
+        this.startGame();
+      }
       return;
     }
 
@@ -504,11 +530,128 @@ export class GameEngine {
 
   // Public API
 
-  public startGame(): void {
+  public setQuizCategory(category: QuizCategory): void {
+    this.questionManager.setCategory(category);
+  }
+
+  public setPersonalization(config: PersonalizationConfig): void {
+    this.personalization = { ...config };
+  }
+
+  public playSelectionSound(): void {
+    this.sound.playHoverTick();
+  }
+
+  public getEffectiveStageConfig(index: number): StageConfig {
+    const baseConfig = this.questionManager.getStageConfig(index);
+    const roundIndex = Math.floor(index / QUESTIONS_PER_ROUND);
+
+    if (roundIndex === 0) {
+      if (this.personalization.sport === 'cricket') {
+        return { ...baseConfig, sport: 'cricket', title: 'Cricket', runwayWord: 'cricket', actionVerb: 'Smash Boundary' };
+      }
+      return { ...baseConfig, sport: 'football', title: 'Football', runwayWord: 'football', actionVerb: 'Curl Penalty' };
+    }
+
+    if (roundIndex === 1) {
+      switch (this.personalization.destination) {
+        case 'beaches':
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Beaches', runwayWord: 'beach', actionVerb: 'Ride Bicycle 🚲' };
+        case 'city':
+          return { ...baseConfig, sport: 'run-to-answer', title: 'City', runwayWord: 'city', actionVerb: 'Drive Car 🚗' };
+        case 'village':
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Village', runwayWord: 'village', actionVerb: 'Ride Bullock Cart 🐂' };
+        case 'hills':
+        default:
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Hills', runwayWord: 'hills', actionVerb: 'Ice Skate ⛸️' };
+      }
+    }
+
+    if (roundIndex === 2) {
+      switch (this.personalization.cuisine) {
+        case 'italian':
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Italian', runwayWord: 'pizza', actionVerb: 'Eat Pizza 🍕' };
+        case 'indian':
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Indian', runwayWord: 'chole bhature', actionVerb: 'Eat Chole Bhature 🍛' };
+        case 'chinese':
+        default:
+          return { ...baseConfig, sport: 'run-to-answer', title: 'Chinese', runwayWord: 'noodles', actionVerb: 'Eat Noodles 🥢' };
+      }
+    }
+
+    // Round 4: Superhero character-specific answer-giving style!
+    switch (this.personalization.superhero) {
+      case 'thor':
+        return { ...baseConfig, sport: 'run-to-answer', title: 'Thor', runwayWord: 'thunder', actionVerb: 'Summon Lightning ⚡' };
+      case 'iron-man':
+        return { ...baseConfig, sport: 'final-championship', title: 'Iron Man', runwayWord: 'repulsor', actionVerb: 'Fire Repulsor 🤖' };
+      case 'hulk':
+        return { ...baseConfig, sport: 'run-to-answer', title: 'Hulk', runwayWord: 'smash', actionVerb: 'Hulk Smash 💚' };
+      case 'captain-america':
+      default:
+        return { ...baseConfig, sport: 'disc-throw', title: 'Captain America', runwayWord: 'shield', actionVerb: 'Throw Shield 🛡️' };
+    }
+  }
+
+  private applyThemeForStage(index: number): void {
+    const roundIndex = Math.floor(index / QUESTIONS_PER_ROUND);
+    this.roundThemeManager.applyRoundTheme(this.scene, this.personalization, roundIndex);
+
+    if (roundIndex === 0) {
+      if (this.personalization.sport === 'cricket') {
+        const cricketOutfit: RoundOutfitId =
+          index === 0
+            ? 'sport-cricket-dhoni'
+            : index === 1
+              ? 'sport-cricket-virat'
+              : 'sport-cricket-rohit';
+        this.athlete.setRoundOutfit(cricketOutfit);
+      } else {
+        const footballOutfit: RoundOutfitId =
+          index === 0
+            ? 'sport-football-ronaldo'
+            : index === 1
+              ? 'sport-football-messi'
+              : 'sport-football-neymar';
+        this.athlete.setRoundOutfit(footballOutfit);
+      }
+      this.athlete.setVehicle(null);
+      this.athlete.setFoodProp(null);
+      this.athlete.setSuperhero(null);
+    } else if (roundIndex === 1) {
+      const vehicleMap: Record<string, RoundVehicleId> = {
+        hills: 'ice-skates',
+        village: 'bulletkart',
+        city: 'car',
+        beaches: 'cycle',
+      };
+      this.athlete.setRoundOutfit(`dest-${this.personalization.destination}` as RoundOutfitId);
+      this.athlete.setVehicle(vehicleMap[this.personalization.destination] ?? 'ice-skates');
+      this.athlete.setFoodProp(null);
+      this.athlete.setSuperhero(null);
+    } else if (roundIndex === 2) {
+      this.athlete.setRoundOutfit(`food-${this.personalization.cuisine}` as RoundOutfitId);
+      this.athlete.setVehicle(null);
+      this.athlete.setFoodProp(this.personalization.cuisine);
+      this.athlete.setSuperhero(null);
+    } else {
+      this.athlete.setRoundOutfit(null);
+      this.athlete.setVehicle(null);
+      this.athlete.setFoodProp(null);
+      this.athlete.setSuperhero(this.personalization.superhero);
+    }
+  }
+
+  public startGame(category?: QuizCategory): void {
     if (this.introScrollAnimating) return;
+    if (category) {
+      this.questionManager.setCategory(category);
+    }
+    this.questionManager.prepareQuiz();
     this.introScrollAnimating = true;
     this.scoring.reset();
     this.stageIndex = 0;
+    this.isRoundCelebrationActive = false;
     this.lastAttempt = null;
     this.isPaused = false;
     this.sound.playStageTransition();
@@ -566,6 +709,11 @@ export class GameEngine {
 
   public returnToLanding(): void {
     this.unloadAllStages();
+    this.roundThemeManager.clear();
+    this.athlete.setRoundOutfit(null);
+    this.athlete.setVehicle(null);
+    this.athlete.setFoodProp(null);
+    this.athlete.setSuperhero(null);
     this.phase = 'INTRO';
     this.introScrollProgress = 0;
     this.introScrollAnimating = false;
@@ -662,6 +810,7 @@ export class GameEngine {
    */
   public advanceStage(): void {
     if (this.phase !== 'RESULT') return;
+    this.isRoundCelebrationActive = false;
     const total = this.questionManager.getTotalStages();
     if (this.stageIndex + 1 >= total) {
       this.enterCompletedState();
@@ -673,11 +822,12 @@ export class GameEngine {
     this.stageIndex = toIndex;
     this.phase = 'TRANSITION';
     this.lastAttempt = null;
+    this.applyThemeForStage(toIndex);
     this.sound.playStageTransition();
 
     // Move current stage to outgoing so it visually scrolls backward past the camera!
     this.outgoingStage = this.currentStage;
-    const nextConfig = this.questionManager.getStageConfig(toIndex);
+    const nextConfig = this.getEffectiveStageConfig(toIndex);
 
     // Spawn the incoming stage ahead on the horizon (-SEGMENT_LENGTH)
     this.currentStage = createSportsStage(nextConfig.sport, {
@@ -773,8 +923,26 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
+  public requestAdvanceStage(): void {
+    if (this.phase !== 'RESULT') return;
+
+    const questionsCompleted = this.stageIndex + 1;
+    if (questionsCompleted % QUESTIONS_PER_ROUND === 0) {
+      this.isRoundCelebrationActive = true;
+      this.callbacks.onRoundComplete(questionsCompleted / QUESTIONS_PER_ROUND);
+      return;
+    }
+
+    this.advanceStage();
+  }
+
   private enterCompletedState(): void {
     this.unloadAllStages();
+    this.roundThemeManager.clear();
+    this.athlete.setRoundOutfit(null);
+    this.athlete.setVehicle(null);
+    this.athlete.setFoodProp(null);
+    this.athlete.setSuperhero(null);
     this.phase = 'COMPLETED';
     this.lastAttempt = null;
     this.scene.background = new THREE.Color('#000000');
@@ -808,7 +976,7 @@ export class GameEngine {
 
   private mountStageImmediate(index: number): void {
     this.unloadAllStages();
-    const stageConfig = this.questionManager.getStageConfig(index);
+    const stageConfig = this.getEffectiveStageConfig(index);
 
     if (this.scrollingPath) {
       this.scrollingPath.root.visible = true;
@@ -831,6 +999,7 @@ export class GameEngine {
     this.scene.background = new THREE.Color('#000000');
     this.scene.fog = new THREE.Fog('#000000', 78, 165);
     this.rimLight.color.set('#FFFFFF');
+    this.applyThemeForStage(index);
 
     const preset = this.currentStage.cameraPreset;
     this.camera.fov = this.getResponsiveFov(preset.fov);
@@ -1026,9 +1195,9 @@ export class GameEngine {
 
         // Responsive camera framing: pulls back & lowers lookAt slightly on portrait mobile so
         // Jammie's entire body from sneakers to floating cap floats cleanly above the cream dome!
-        const baseCamY = THREE.MathUtils.lerp(2.0, 1.85, narrowFactor);
-        const baseCamZ = THREE.MathUtils.lerp(6.8, 9.2, narrowFactor);
-        const baseLookY = THREE.MathUtils.lerp(1.18, 0.76, narrowFactor);
+        const baseCamY = THREE.MathUtils.lerp(2.1, 2.0, narrowFactor);
+        const baseCamZ = THREE.MathUtils.lerp(7.6, 10.2, narrowFactor);
+        const baseLookY = THREE.MathUtils.lerp(1.22, 0.95, narrowFactor);
 
         const targetCamY = THREE.MathUtils.lerp(baseCamY, 5.2, s);
         const targetCamZ = THREE.MathUtils.lerp(baseCamZ, 12.6, s);
@@ -1046,16 +1215,25 @@ export class GameEngine {
         this.camLookTarget.set(0, targetLookY, targetLookZ);
         this.camera.lookAt(this.camLookTarget);
       } else if (this.currentStage) {
-        if (this.canAimOrShoot()) {
+        if (this.phase === 'QUESTION') {
+          this.athlete.setPose('idle');
+          const desiredFaceUsYaw = this.pointerLookX * 0.25 + Math.sin(this.elapsed * 0.85) * 0.08;
+          this.athlete.root.rotation.y = THREE.MathUtils.damp(this.athlete.root.rotation.y, desiredFaceUsYaw, 7, dt);
+        } else if (this.phase === 'AIMING') {
           this.currentStage.updateAim(this.aimX, this.hoveredTarget ?? 1, this.chargeLevel, dt, this.elapsed);
-          if (!this.cameraTweenActive) {
-            const preset = this.currentStage.cameraPreset;
-            this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, preset.position.x + this.aimX * 1.25, 4, dt);
-            this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, preset.position.y, 4, dt);
-            this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, preset.position.z, 4, dt);
-          }
+        } else if (this.phase === 'RESULT') {
+          const desiredFaceUsYaw = this.pointerLookX * 0.2 + Math.sin(this.elapsed * 1.1) * 0.08;
+          this.athlete.root.rotation.y = THREE.MathUtils.damp(this.athlete.root.rotation.y, desiredFaceUsYaw, 5, dt);
+        }
+
+        if (this.canAimOrShoot() && !this.cameraTweenActive) {
+          const preset = this.currentStage.cameraPreset;
+          this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, preset.position.x + this.aimX * 1.25, 4, dt);
+          this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, preset.position.y, 4, dt);
+          this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, preset.position.z, 4, dt);
         }
         this.currentStage.update(dt, this.elapsed);
+        this.roundThemeManager.update(this.elapsed);
 
         this.camLookTarget.x = THREE.MathUtils.damp(this.camLookTarget.x, this.camDesiredLook.x, 5, dt);
         this.camLookTarget.y = THREE.MathUtils.damp(this.camLookTarget.y, this.camDesiredLook.y, 5, dt);
@@ -1083,6 +1261,7 @@ export class GameEngine {
     this.cancelLoop();
     this.unbindInputs();
     this.unloadAllStages();
+    this.roundThemeManager.dispose();
     this.sound.dispose();
     if (this.scrollingPath) {
       this.scrollingPath.dispose();

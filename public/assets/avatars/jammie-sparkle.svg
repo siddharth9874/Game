@@ -1,0 +1,20 @@
+<svg width="200" height="220" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220">
+  <!-- Lid -->
+  <rect x="42" y="42" width="116" height="54" rx="22" fill="#E9D8FD" stroke="#1E1B18" stroke-width="7"/>
+  <!-- Sparkle Eyes -->
+  <circle cx="78" cy="69" r="15" fill="#1E1B18"/>
+  <circle cx="122" cy="69" r="15" fill="#1E1B18"/>
+  <path d="M78 58 L81 66 L89 69 L81 72 L78 80 L75 72 L67 69 L75 66 Z" fill="#FFD479"/>
+  <path d="M122 58 L125 66 L133 69 L125 72 L122 80 L119 72 L111 69 L119 66 Z" fill="#FFD479"/>
+  <!-- Rim -->
+  <rect x="48" y="104" width="104" height="16" rx="8" fill="#FFF8EA" stroke="#1E1B18" stroke-width="6"/>
+  <!-- Jar body -->
+  <rect x="40" y="118" width="120" height="84" rx="28" fill="#9B51E0" stroke="#1E1B18" stroke-width="7"/>
+  <rect x="48" y="128" width="104" height="64" rx="22" fill="#BB6BD9" opacity="0.55"/>
+  <!-- Drip -->
+  <path d="M60 104 L60 138 C60 144, 72 144, 72 138 L72 104 Z" fill="#9B51E0" stroke="#1E1B18" stroke-width="5"/>
+  <!-- Happy mouth -->
+  <path d="M70 154 Q100 190 130 154 Z" fill="#FFFFFF" stroke="#1E1B18" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="62" cy="152" r="6" fill="#FF85A1"/>
+  <circle cx="138" cy="152" r="6" fill="#FF85A1"/>
+</svg>

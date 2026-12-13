@@ -10,6 +10,7 @@ import { FinalStage } from './FinalStage';
 import { FootballStage } from './FootballStage';
 import { GolfStage } from './GolfStage';
 import { JavelinStage } from './JavelinStage';
+import { RunToAnswerStage } from './RunToAnswerStage';
 import { TableTennisStage } from './TableTennisStage';
 import { TennisStage } from './TennisStage';
 
@@ -37,6 +38,8 @@ export function createSportsStage(sport: SportMechanicId, ctx: StageContext): Sp
       return new DiscThrowStage(ctx);
     case 'table-tennis':
       return new TableTennisStage(ctx);
+    case 'run-to-answer':
+      return new RunToAnswerStage(ctx);
     case 'final-championship':
       return new FinalStage(ctx);
   }
